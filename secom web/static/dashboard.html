@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SECOM Monitor — Wafer Quality Intelligence</title>
+  <meta name="description" content="Real-time semiconductor wafer defect risk scoring dashboard powered by machine learning." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Mono:wght@400;700&family=Sarabun:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg0: #080d14;
+      --bg1: #0d1520;
+      --surface: #0d1520;
+      --surface2: #111d2b;
+      --stroke: #1a2a3a;
+      --text: #e0e8f0;
+      --muted: #7a8fa8;
+      --dim: #4a5f78;
+      --accent: #00d4ff;
+      --accent2: #00d4ff;
+      --ok: #00ff9d;
+      --ok-bg: rgba(0, 255, 157, 0.10);
+      --fail: #ff3d3d;
+      --fail-bg: rgba(255, 61, 61, 0.10);
+      --warn: #ffaa00;
+      --warn-bg: rgba(255, 170, 0, 0.10);
+      --safe: #00ff9d;
+      --border: #ffaa00;
+      --danger: #ff3d3d;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --shadow: 0 4px 32px rgba(0, 0, 0, 0.6);
+      --font: "JetBrains Mono", "Space Mono", ui-monospace, monospace;
+      --display: "JetBrains Mono", "Space Mono", monospace;
+      --mono: "JetBrains Mono", "Space Mono", ui-monospace, monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-font-smoothing: antialiased; scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font);
+      color: var(--text);
+      background: var(--bg0);
+      line-height: 1.55;
+    }
+
+    .ambient {
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      background:
+        radial-gradient(ellipse 90% 60% at 15% -10%, rgba(0, 212, 255, 0.08), transparent 50%),
+        radial-gradient(ellipse 70% 50% at 95% 10%, rgba(0, 212, 255, 0.05), transparent 45%),
+        linear-gradient(180deg, var(--bg1) 0%, var(--bg0) 55%);
+    }
+    .ambient::before {
+      content: "";
+      position: absolute; inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56'%3E%3Ccircle cx='1' cy='1' r='1' fill='%2300d4ff' fill-opacity='0.03'/%3E%3C/svg%3E");
+      opacity: 0.85;
+      mask-image: radial-gradient(ellipse 80% 60% at 50% 30%, black 15%, transparent 70%);
+    }
+    .orb { position: fixed; width: 420px; height: 420px; border-radius: 50%; filter: blur(120px); opacity: 0.12; pointer-events: none; z-index: 0; }
+    .orb.a { top: -120px; right: -80px; background: #00d4ff; }
+    .orb.b { bottom: -100px; left: -60px; background: #00d4ff; opacity: 0.08; }
+
+    .wrap { position: relative; z-index: 1; max-width: 1180px; margin: 0 auto; padding: clamp(1.25rem, 4vw, 2.75rem); }
+
+    /* ── Hero ── */
+    .hero { text-align: center; margin-bottom: 2.5rem; padding: 0 0.5rem; }
+    .hero-eyebrow {
+      display: inline-flex; align-items: center; gap: 0.4rem;
+      padding: 0.35rem 0.85rem; border-radius: 999px;
+      font-size: 0.72rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase;
+      color: var(--accent); background: rgba(0, 212, 255, 0.08); border: 1px solid rgba(0, 212, 255, 0.25);
+      margin-bottom: 1rem;
+    }
+    .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); display: inline-block; animation: pulse 2s ease infinite; }
+    @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.5;transform:scale(.8)} }
+    .hero h1 {
+      font-family: var(--display); font-size: clamp(2rem, 5vw, 2.85rem);
+      font-weight: 700; letter-spacing: -0.04em; line-height: 1.1; margin: 0 0 0.75rem;
+      background: linear-gradient(135deg, #e0e8f0 0%, #7a8fa8 45%, #00d4ff 100%);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .hero-lead { margin: 0 auto; max-width: 48ch; font-size: 1.05rem; color: var(--muted); }
+    .nav-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; margin-top: 1.35rem; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 0.4rem;
+      padding: 0.45rem 0.95rem; border-radius: 999px; font-size: 0.8rem; font-weight: 500;
+      color: var(--muted); background: var(--surface2); border: 1px solid var(--stroke);
+      text-decoration: none; transition: color 0.2s, border-color 0.2s, background 0.2s;
+    }
+    .pill:hover { color: var(--text); border-color: rgba(255,255,255,0.14); background: rgba(255,255,255,0.06); }
+    .pill svg { width: 15px; height: 15px; opacity: 0.8; }
+
+    /* ── Stats row ── */
+    .stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 0.9rem; margin-bottom: 1.25rem; }
+    .stat-card {
+      background: var(--surface); border: 1px solid var(--stroke); border-radius: var(--radius-sm);
+      padding: 1rem 1.1rem; transition: border-color 0.3s, box-shadow 0.3s;
+    }
+    .stat-card:hover { border-color: rgba(0, 212, 255, 0.4); box-shadow: 0 0 18px rgba(0, 212, 255, 0.12); }
+    .stat-card .sc-label { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); margin-bottom: 0.35rem; }
+    .stat-card .sc-value { font-family: var(--display); font-size: 1.75rem; font-weight: 700; letter-spacing: -0.03em; }
+    .sc-ok { color: var(--ok); }
+    .sc-fail { color: var(--fail); }
+    .sc-warn { color: var(--warn); }
+    .sc-accent { color: var(--accent); }
+    .sc-muted { color: var(--muted); }
+
+    /* ── Grid ── */
+    .grid { display: grid; grid-template-columns: 1fr; gap: 1.25rem; }
+    @media (min-width: 900px) { .grid-2 { grid-template-columns: 1fr 1fr; } }
+    @media (min-width: 1024px) { .grid-3 { grid-template-columns: 0.95fr 1.1fr 1.1fr; align-items: stretch; } }
+    @media (min-width: 900px) { .col-span-2 { grid-column: span 2; } }
+
+    .panel {
+      background: var(--surface); 
+      border: 1px solid var(--stroke); border-radius: var(--radius); padding: 1.4rem 1.5rem;
+      box-shadow: var(--shadow);
+    }
+    .panel h2 {
+      margin: 0 0 1rem; font-size: 0.7rem; font-weight: 700;
+      letter-spacing: 0.16em; text-transform: uppercase; color: var(--dim);
+    }
+
+    /* ── Badge ── */
+    .badge { display: inline-flex; align-items: center; padding: 0.38rem 0.8rem; border-radius: 999px; font-size: 0.78rem; font-weight: 600; }
+    .badge.ready { background: var(--ok-bg); color: var(--ok); border: 1px solid rgba(0,255,157,0.3); }
+    .badge.off { background: var(--fail-bg); color: var(--fail); border: 1px solid rgba(255,61,61,0.28); }
+
+    /* ── Stat block ── */
+    .stat { display: flex; align-items: baseline; gap: 0.4rem; margin: 1rem 0; }
+    .stat .num { font-family: var(--display); font-size: 2rem; font-weight: 700; letter-spacing: -0.03em; }
+    .stat .lbl { font-size: 0.88rem; color: var(--muted); }
+
+    /* ── Hint ── */
+    .hint { font-size: 0.86rem; color: var(--muted); margin: 0; padding-top: 0.85rem; border-top: 1px solid var(--stroke); }
+    .hint code { font-family: var(--mono); font-size: 0.8em; padding: 0.1rem 0.35rem; border-radius: 6px; background: rgba(0,0,0,0.35); color: var(--accent); }
+
+    /* ── Form ── */
+    label.field { display: block; font-size: 0.8rem; font-weight: 500; color: var(--muted); margin-bottom: 0.45rem; }
+    textarea {
+      width: 100%; min-height: 130px; padding: 0.95rem;
+      border-radius: var(--radius-sm); border: 1px solid var(--stroke);
+      background: rgba(0,0,0,0.38); color: var(--text);
+      font-family: var(--mono); font-size: 0.76rem; line-height: 1.5; resize: vertical;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    textarea:focus { outline: none; border-color: rgba(0,212,255,0.45); box-shadow: 0 0 0 3px rgba(0,212,255,0.1); }
+    .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.9rem; }
+
+    /* ── Buttons ── */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
+      padding: 0.62rem 1.1rem; border-radius: var(--radius-sm);
+      font-family: var(--font); font-size: 0.86rem; font-weight: 600;
+      border: none; cursor: pointer; transition: transform 0.15s, filter 0.2s, box-shadow 0.2s;
+    }
+    .btn:active:not(:disabled) { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: linear-gradient(135deg, #00d4ff, #0099cc 90%); color: #080d14; box-shadow: 0 4px 20px rgba(0,212,255,0.25); }
+    .btn-primary:hover:not(:disabled) { filter: brightness(1.05); }
+    .btn-ghost { background: rgba(255,255,255,0.04); color: var(--text); border: 1px solid var(--stroke); }
+    .btn-ghost:hover:not(:disabled) { background: rgba(255,255,255,0.08); border-color: rgba(0,212,255,0.3); }
+    .btn-ok { background: rgba(0,255,157,0.1); color: var(--ok); border: 1px solid rgba(0,255,157,0.3); }
+    .btn-ok:hover:not(:disabled) { background: rgba(0,255,157,0.2); }
+    .btn svg { width: 17px; height: 17px; }
+
+    /* ── Dropzone ── */
+    .dropzone {
+      border: 2px dashed rgba(255,255,255,0.14); border-radius: var(--radius-sm);
+      padding: 1.5rem 1rem; text-align: center; cursor: pointer;
+      transition: border-color 0.2s, background 0.2s; background: rgba(0,0,0,0.2);
+    }
+    .dropzone:hover, .dropzone.dragover { border-color: rgba(0,212,255,0.45); background: rgba(0,212,255,0.04); }
+    .dropzone strong { display: block; font-size: 0.92rem; margin-bottom: 0.35rem; color: var(--text); }
+    .dropzone span { font-size: 0.8rem; color: var(--muted); }
+    .upload-meta { font-size: 0.78rem; color: var(--dim); margin-top: 0.65rem; }
+
+    /* ── Output panel ── */
+    .out-panel { margin-top: 1.1rem; padding: 1.1rem 1.15rem; border-radius: var(--radius-sm); border: 1px solid var(--stroke); background: rgba(0,0,0,0.28); display: none; }
+    .out-panel.visible { display: block; animation: fadeIn 0.35s ease; }
+    @keyframes fadeIn { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:none} }
+
+    /* ── Verdict & Zone ── */
+    .verdict { font-family: var(--display); font-size: 1.85rem; font-weight: 800; letter-spacing: -0.03em; }
+    .verdict.pass { color: var(--ok); }
+    .verdict.fail { color: var(--fail); }
+    .verdict.borderline { color: var(--warn); }
+    .verdict.err { color: var(--fail); font-size: 1.05rem; font-weight: 600; }
+
+    .zone-badge {
+      display: inline-flex; align-items: center; gap: 0.3rem;
+      padding: 0.28rem 0.65rem; border-radius: 999px; font-size: 0.72rem; font-weight: 700;
+      letter-spacing: 0.06em; text-transform: uppercase; margin-left: 0.6rem; vertical-align: middle;
+    }
+    .zone-safe { background: rgba(0,255,157,0.1); color: var(--safe); border: 1px solid rgba(0,255,157,0.3); }
+    .zone-borderline { background: rgba(255,170,0,0.1); color: var(--warn); border: 1px solid rgba(255,170,0,0.3); }
+    .zone-danger { background: rgba(255,61,61,0.1); color: var(--danger); border: 1px solid rgba(255,61,61,0.3); }
+
+    .out-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 0.75rem; }
+    .ring-wrap { position: relative; width: 84px; height: 84px; flex-shrink: 0; }
+    .ring-wrap svg { transform: rotate(-90deg); }
+    .ring-bg { fill: none; stroke: rgba(255,255,255,0.08); stroke-width: 7; }
+    .ring-fg { fill: none; stroke: url(#gradRing); stroke-width: 7; stroke-linecap: round; }
+    .ring-label { position: absolute; inset: 0; display: grid; place-items: center; font-size: 0.72rem; font-weight: 700; color: var(--muted); }
+    .ring-label span { font-size: 1rem; color: var(--text); }
+    .meta-line { font-size: 0.82rem; color: var(--muted); margin: 0.25rem 0 0; }
+    .meta-line strong { color: var(--text); font-weight: 600; }
+
+    /* ── Warning / Info boxes ── */
+    .warn-box { margin-top: 0.75rem; padding: 0.7rem 0.85rem; border-radius: 8px; background: var(--warn-bg); border: 1px solid rgba(255,170,0,0.28); font-size: 0.8rem; color: var(--warn); }
+    .data-warn-box { margin-top: 0.55rem; padding: 0.55rem 0.75rem; border-radius: 8px; background: rgba(0,212,255,0.06); border: 1px solid rgba(0,212,255,0.2); font-size: 0.78rem; color: var(--accent); }
+    .raw-toggle { margin-top: 0.65rem; font-size: 0.78rem; color: var(--accent); cursor: pointer; user-select: none; }
+    pre.raw { margin: 0.45rem 0 0; padding: 0.75rem; border-radius: 8px; background: rgba(0,0,0,0.45); font-family: var(--mono); font-size: 0.7rem; line-height: 1.45; overflow: auto; max-height: 200px; color: var(--muted); border: 1px solid var(--stroke); display: none; }
+    pre.raw.open { display: block; }
+
+    /* ── Top features ── */
+    .features-section { margin-top: 0.85rem; }
+    .features-section h4 { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); margin: 0 0 0.5rem; }
+    .feat-bar-wrap { display: flex; flex-direction: column; gap: 0.35rem; }
+    .feat-row { display: flex; align-items: center; gap: 0.5rem; }
+    .feat-label { font-family: var(--mono); font-size: 0.68rem; color: var(--muted); min-width: 75px; }
+    .feat-bar-bg { flex: 1; height: 6px; border-radius: 999px; background: rgba(255,255,255,0.07); overflow: hidden; }
+    .feat-bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #00d4ff, #00ff9d); transition: width 0.6s ease; }
+    .feat-imp { font-size: 0.67rem; color: var(--dim); min-width: 38px; text-align: right; }
+
+    /* ── Batch table ── */
+    .batch-wrap { margin-top: 0.85rem; overflow: auto; max-height: 280px; border-radius: 8px; border: 1px solid var(--stroke); }
+    table.batch { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
+    table.batch th, table.batch td { padding: 0.5rem 0.65rem; text-align: left; border-bottom: 1px solid var(--stroke); }
+    table.batch th { background: rgba(0,0,0,0.35); color: var(--dim); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.68rem; position: sticky; top: 0; }
+    table.batch tr:last-child td { border-bottom: none; }
+    .tag-pass { color: var(--ok); font-weight: 600; }
+    .tag-fail { color: var(--fail); font-weight: 600; }
+    .tag-safe { color: var(--ok); }
+    .tag-borderline { color: var(--warn); }
+    .tag-danger { color: var(--danger); }
+
+    /* ── Batch summary pills ── */
+    .summary-pills { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem; }
+    .sp { padding: 0.25rem 0.65rem; border-radius: 999px; font-size: 0.74rem; font-weight: 600; border: 1px solid; }
+    .sp-pass { background: var(--ok-bg); color: var(--ok); border-color: rgba(0,255,157,0.3); }
+    .sp-fail { background: var(--fail-bg); color: var(--fail); border-color: rgba(255,61,61,0.3); }
+    .sp-safe { background: var(--ok-bg); color: var(--ok); border-color: rgba(0,255,157,0.3); }
+    .sp-border { background: var(--warn-bg); color: var(--warn); border-color: rgba(255,170,0,0.3); }
+    .sp-danger { background: var(--fail-bg); color: var(--danger); border-color: rgba(255,61,61,0.3); }
+
+    /* ── Trend Chart ── */
+    .chart-wrap { position: relative; width: 100%; height: 200px; }
+
+    /* ── Footer ── */
+    .footer-en { margin-top: 2.75rem; padding-top: 1.35rem; border-top: 1px solid var(--stroke); font-size: 0.8rem; color: var(--dim); text-align: center; }
+    .footer-en a { color: var(--muted); text-decoration: none; }
+    .footer-en a:hover { color: var(--accent); }
+    .footer-th { margin-top: 2rem; padding: 1.5rem 1.35rem; border-radius: var(--radius); background: linear-gradient(165deg, rgba(255,255,255,0.04), rgba(255,255,255,0.01)); border: 1px solid var(--stroke); font-family: "Sarabun", "Noto Sans Thai", "Leelawadee UI", system-ui, sans-serif; font-size: 0.95rem; line-height: 1.75; color: #c8d2e8; }
+    .footer-th h3 { margin: 0 0 0.65rem; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); }
+    .footer-th p { margin: 0 0 0.85rem; }
+    .footer-th p:last-child { margin-bottom: 0; }
+    .footer-th a { color: var(--accent); font-weight: 600; text-decoration: none; }
+    .footer-th a:hover { text-decoration: underline; }
+
+    /* ── Loading spinner ── */
+    .spinner { width: 20px; height: 20px; border: 2px solid rgba(255,255,255,0.1); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.75s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Loading overlay ── */
+    .loading-overlay { position: fixed; inset: 0; z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(8,13,20,0.85); gap: 1rem; }
+    .loading-overlay .big-spinner { width: 48px; height: 48px; border: 3px solid #1a2a3a; border-top-color: #00d4ff; border-radius: 50%; animation: spin 0.8s linear infinite; }
+    .loading-overlay span { font-size: 0.85rem; color: var(--muted); letter-spacing: 0.1em; text-transform: uppercase; }
+
+    /* ── Input validation ── */
+    .validation-error { font-size: 0.78rem; color: var(--fail); margin-top: 0.35rem; display: none; }
+    .validation-error.visible { display: block; }
+
+    /* ── Toolbar (lang + reset) ── */
+    .toolbar { display: flex; align-items: center; gap: 0.5rem; justify-content: flex-end; margin-bottom: 0.75rem; }
+    .btn-lang {
+      display: inline-flex; align-items: center; gap: 0.35rem;
+      padding: 0.35rem 0.7rem; border-radius: 999px; font-size: 0.72rem; font-weight: 600;
+      font-family: var(--font); color: var(--accent); background: rgba(0,212,255,0.06);
+      border: 1px solid rgba(0,212,255,0.25); cursor: pointer; transition: background 0.2s, border-color 0.2s;
+      letter-spacing: 0.06em; text-transform: uppercase;
+    }
+    .btn-lang:hover { background: rgba(0,212,255,0.12); border-color: rgba(0,212,255,0.4); }
+    .btn-reset {
+      display: inline-flex; align-items: center; gap: 0.35rem;
+      padding: 0.35rem 0.7rem; border-radius: 999px; font-size: 0.72rem; font-weight: 600;
+      font-family: var(--font); color: var(--fail); background: rgba(255,61,61,0.06);
+      border: 1px solid rgba(255,61,61,0.25); cursor: pointer; transition: background 0.2s, border-color 0.2s;
+    }
+    .btn-reset:hover { background: rgba(255,61,61,0.14); border-color: rgba(255,61,61,0.4); }
+    .btn-reset svg, .btn-lang svg { width: 13px; height: 13px; }
+  </style>
+</head>
+<body>
+  <div class="ambient" aria-hidden="true"></div>
+  <div class="orb a" aria-hidden="true"></div>
+  <div class="orb b" aria-hidden="true"></div>
+  <div class="loading-overlay" id="loadingOverlay" style="display:none">
+    <div class="big-spinner"></div>
+    <span data-i18n="processingPrediction">Processing prediction…</span>
+  </div>
+
+  <div class="wrap">
+    <!-- Toolbar: Language toggle + Reset -->
+    <div class="toolbar">
+      <button class="btn-lang" id="btnLang" title="Switch language">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+        <span id="langLabel">EN</span>
+      </button>
+      <button class="btn-reset" id="btnResetStats" title="Reset Stats">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+        <span data-i18n="resetStats">Reset Stats</span>
+      </button>
+    </div>
+
+    <!-- Hero -->
+    <header class="hero">
+      <div class="hero-eyebrow"><span class="live-dot"></span> Manufacturing AI</div>
+      <h1>SECOM Monitor</h1>
+      <p class="hero-lead">Score wafer risk from sensor features — single sample or batch CSV, with confidence zones and trend analytics.</p>
+      <nav class="nav-row" aria-label="Quick links">
+        <a class="pill" href="/docs">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+          API docs
+        </a>
+        <a class="pill" href="/reference">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          ReDoc
+        </a>
+        <a class="pill" href="/view/info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg> Model info</a>
+        <a class="pill" href="/view/health"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg> Health</a>
+      </nav>
+    </header>
+
+    <!-- Live Stats Row -->
+    <div class="stats-row" id="statsRow" aria-label="Live statistics">
+      <div class="stat-card"><div class="sc-label" data-i18n="totalPredictions">Total Predictions</div><div class="sc-value sc-accent" id="statTotal">—</div></div>
+      <div class="stat-card"><div class="sc-label" data-i18n="pass">PASS</div><div class="sc-value sc-ok" id="statPass">—</div></div>
+      <div class="stat-card"><div class="sc-label" data-i18n="fail">FAIL</div><div class="sc-value sc-fail" id="statFail">—</div></div>
+      <div class="stat-card"><div class="sc-label" data-i18n="failRate">Fail Rate</div><div class="sc-value sc-warn" id="statRate">—</div></div>
+      <div class="stat-card"><div class="sc-label" data-i18n="borderline">⚠ Borderline</div><div class="sc-value sc-warn" id="statBorder">—</div></div>
+      <div class="stat-card"><div class="sc-label" data-i18n="danger">🔴 Danger</div><div class="sc-value sc-fail" id="statDanger">—</div></div>
+    </div>
+
+    <!-- Main Grid: System + Single Predict + Upload -->
+    <div class="grid grid-3">
+      <!-- System status -->
+      <section class="panel" aria-labelledby="sys-heading">
+        <h2 id="sys-heading" data-i18n="systemStatus">System status</h2>
+        <span id="readyBadge" class="badge off">Checking…</span>
+        <div class="stat">
+          <span class="num" id="featNum">—</span>
+          <span class="lbl" data-i18n="featuresExpected">features expected</span>
+        </div>
+        <p id="modelType" style="font-size:0.8rem;color:var(--muted);margin:0 0 0.85rem;"></p>
+        <p class="hint">Paste a JSON array of values, e.g. <code>[0.1, 0, …]</code> — length must match above. Use <strong>Randomize</strong> for a quick Gaussian test.</p>
+      </section>
+
+      <!-- Single prediction -->
+      <section class="panel" aria-labelledby="run-heading">
+        <h2 id="run-heading" data-i18n="singlePrediction">Single prediction</h2>
+        <label class="field" for="payload" data-i18n="featureVector">Feature vector (JSON array)</label>
+        <textarea id="payload" spellcheck="false" placeholder="[0, 0, 0, …]"></textarea>
+        <div class="validation-error" id="validationError">⚠ Invalid JSON — must be a numeric array like [0.1, 0, …]</div>
+        <div class="actions">
+          <button type="button" class="btn btn-primary" id="btn" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+            <span data-i18n="predict">Predict</span>
+          </button>
+          <button type="button" class="btn btn-ghost" id="fillInfo">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+            <span data-i18n="fillZeros">Fill zeros</span>
+          </button>
+          <button type="button" class="btn btn-ghost" id="btnRandom" title="Random Gaussian (μ=0, σ=1)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>
+            <span data-i18n="randomize">Randomize</span>
+          </button>
+        </div>
+
+        <div id="out" class="out-panel" role="status">
+          <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+            <defs>
+              <linearGradient id="gradRing" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#00d4ff"/>
+                <stop offset="100%" stop-color="#00ff9d"/>
+              </linearGradient>
+            </defs>
+          </svg>
+          <div class="out-hero">
+            <div>
+              <div id="verdict" class="verdict"></div>
+              <p id="metaLine" class="meta-line"></p>
+            </div>
+            <div class="ring-wrap" id="ringWrap" style="display:none">
+              <svg width="84" height="84" viewBox="0 0 88 88">
+                <circle class="ring-bg" cx="44" cy="44" r="36"/>
+                <circle class="ring-fg" id="ringFg" cx="44" cy="44" r="36"/>
+              </svg>
+              <div class="ring-label"><span id="ringPct">0</span>%</div>
+            </div>
+          </div>
+          <div id="dbWarn" class="warn-box" style="display:none"></div>
+          <div id="dataWarn" class="data-warn-box" style="display:none"></div>
+          <!-- Top contributing features -->
+          <div id="featuresSection" class="features-section" style="display:none">
+            <h4>Top contributing sensors</h4>
+            <div id="featBars" class="feat-bar-wrap"></div>
+          </div>
+          <span class="raw-toggle" id="rawToggle" style="display:none">Show raw JSON ▾</span>
+          <pre class="raw" id="rawJson"></pre>
+        </div>
+      </section>
+
+      <!-- Batch upload -->
+      <section class="panel" aria-labelledby="upload-heading">
+        <h2 id="upload-heading" data-i18n="yourDataCSV">Your data (CSV)</h2>
+        <p class="hint" style="border:none;padding-top:0;margin-bottom:0.85rem;">Upload a CSV with <strong>numeric columns only</strong> — same column count as training. Each row = one wafer. Max 5,000 rows, 10&nbsp;MB.</p>
+        <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Upload CSV file">
+          <input type="file" id="fileInput" accept=".csv,text/csv" hidden />
+          <strong data-i18n="dropCSV">Drop a CSV here or click to browse</strong>
+          <span>Comma-separated, header row optional</span>
+        </div>
+        <p class="upload-meta" id="uploadFileName"></p>
+        <div class="actions">
+          <button type="button" class="btn btn-primary" id="btnUpload" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+            <span data-i18n="predictFromFile">Predict from file</span>
+          </button>
+          <button type="button" class="btn btn-ok" id="btnExport" style="display:none">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+            Export CSV
+          </button>
+        </div>
+        <div id="batchOut" class="out-panel" style="display:none;margin-top:1rem;">
+          <div id="summaryPills" class="summary-pills"></div>
+          <div class="batch-wrap">
+            <table class="batch" id="batchTable">
+              <thead><tr><th>#</th><th>Status</th><th>Fail risk</th><th>Zone</th></tr></thead>
+              <tbody id="batchBody"></tbody>
+            </table>
+          </div>
+          <span class="raw-toggle" id="batchRawToggle" style="display:none;margin-top:0.65rem;">Show raw response ▾</span>
+          <pre class="raw" id="batchRaw"></pre>
+        </div>
+      </section>
+    </div>
+
+    <!-- Trend Chart -->
+    <div class="grid" style="margin-top:1.25rem;">
+      <section class="panel" aria-labelledby="trend-heading">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;margin-bottom:1rem;">
+          <h2 id="trend-heading" style="margin:0" data-i18n="predictionTrend">Prediction trend (last 50)</h2>
+          <button type="button" class="btn btn-ghost" id="btnRefreshTrend" style="font-size:0.75rem;padding:0.4rem 0.8rem;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            Refresh
+          </button>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="trendChart"></canvas>
+        </div>
+        <p id="trendMsg" style="font-size:0.8rem;color:var(--muted);margin:0.5rem 0 0;"></p>
+      </section>
+    </div>
+
+    <footer class="footer-en">
+      SECOM Monitor v2 · <a href="/">API root</a> · <a href="/docs">Docs hub</a> · <a href="/docs/swagger">Swagger</a> · <a href="/reference">ReDoc</a>
+    </footer>
+
+    <aside class="footer-th" lang="th">
+      <h3>ภาพรวม &amp; จุดประสงค์</h3>
+      <p>โครงการนี้จัดทำด้วยตนเองโดยนักศึกษาชั้นปีที่ 3 คณะวิทยาศาสตร์ สาขาฟิสิกส์ทฤษฎีและการวิเคราะห์ข้อมูล มหาวิทยาลัยเทคโนโลยีพระจอมเกล้าธนบุรี (KMUTT) เป็นการลองพัฒนาเว็บและ API เชื่อมโมเดลจำลองจากชุดข้อมูล SECOM แบบเบื้องต้น เพื่อฝึกฝนการออกแบบระบบและการนำโมเดลไปใช้งาน ไม่ได้มีจุดประสงค์ให้แทนที่หรือรับรองกระบวนการผลิตและควบคุมคุณภาพในโรงงานจริง</p>
+      <p><strong>ติดต่อฝ่ายสนับสนุน (Support):</strong>
+        <a href="mailto:secom.support@example.com">secom.support@example.com</a>
+        — สำหรับคำถามด้านการใช้งาน การเชื่อมต่อฐานข้อมูล หรือปัญหาทางเทคนิคของระบบนี้</p>
+    </aside>
+  </div>
+
+  <script>
+  (function () {
+    "use strict";
+
+    // ── DOM refs ─────────────────────────────────────────────────────────────
+    const payload = document.getElementById("payload");
+    const btn = document.getElementById("btn");
+    const fillInfo = document.getElementById("fillInfo");
+    const btnRandom = document.getElementById("btnRandom");
+    const readyBadge = document.getElementById("readyBadge");
+    const featNum = document.getElementById("featNum");
+    const modelTypeEl = document.getElementById("modelType");
+    const out = document.getElementById("out");
+    const verdict = document.getElementById("verdict");
+    const metaLine = document.getElementById("metaLine");
+    const ringWrap = document.getElementById("ringWrap");
+    const ringFg = document.getElementById("ringFg");
+    const ringPct = document.getElementById("ringPct");
+    const dbWarn = document.getElementById("dbWarn");
+    const dataWarn = document.getElementById("dataWarn");
+    const rawToggle = document.getElementById("rawToggle");
+    const rawJson = document.getElementById("rawJson");
+    const featuresSection = document.getElementById("featuresSection");
+    const featBars = document.getElementById("featBars");
+
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("fileInput");
+    const uploadFileName = document.getElementById("uploadFileName");
+    const btnUpload = document.getElementById("btnUpload");
+    const btnExport = document.getElementById("btnExport");
+    const batchOut = document.getElementById("batchOut");
+    const summaryPills = document.getElementById("summaryPills");
+    const batchBody = document.getElementById("batchBody");
+    const batchRawToggle = document.getElementById("batchRawToggle");
+    const batchRaw = document.getElementById("batchRaw");
+    const btnRefreshTrend = document.getElementById("btnRefreshTrend");
+    const trendMsg = document.getElementById("trendMsg");
+
+    // stats
+    const statTotal = document.getElementById("statTotal");
+    const statPass = document.getElementById("statPass");
+    const statFail = document.getElementById("statFail");
+    const statRate = document.getElementById("statRate");
+    const statBorder = document.getElementById("statBorder");
+    const statDanger = document.getElementById("statDanger");
+
+    let selectedFile = null;
+    let lastBatchResults = null;
+    let trendChartInstance = null;
+    const loadingOverlay = document.getElementById("loadingOverlay");
+    const validationError = document.getElementById("validationError");
+
+    const circumference = 2 * Math.PI * 36;
+
+    // ── Loading helpers ──────────────────────────────────────────────────────
+    function showLoading() { loadingOverlay.style.display = "flex"; }
+    function hideLoading() { loadingOverlay.style.display = "none"; }
+
+    // ── Input Validation ─────────────────────────────────────────────────────
+    function validatePayload() {
+      const val = payload.value.trim();
+      if (!val) { btn.disabled = true; validationError.classList.remove("visible"); return false; }
+      try {
+        const arr = JSON.parse(val);
+        if (!Array.isArray(arr)) { btn.disabled = true; validationError.classList.add("visible"); return false; }
+        btn.disabled = false; validationError.classList.remove("visible"); return true;
+      } catch {
+        btn.disabled = true; validationError.classList.add("visible"); return false;
+      }
+    }
+    payload.addEventListener("input", validatePayload);
+
+    // ── Helpers ──────────────────────────────────────────────────────────────
+    function escapeHtml(s) {
+      const d = document.createElement("div");
+      d.textContent = s;
+      return d.innerHTML;
+    }
+
+    function setRing(percent) {
+      const p = Math.max(0, Math.min(100, percent));
+      ringFg.style.strokeDasharray = String(circumference);
+      ringFg.style.strokeDashoffset = String(circumference * (1 - p / 100));
+      ringPct.textContent = String(Math.round(p));
+    }
+
+    function parseFailPct(str) {
+      if (!str || typeof str !== "string") return null;
+      const m = str.match(/([\d.]+)/);
+      return m ? parseFloat(m[1]) : null;
+    }
+
+    function zoneBadgeHtml(zone) {
+      if (!zone) return "";
+      const cls = zone === "SAFE" ? "zone-safe" : zone === "BORDERLINE" ? "zone-borderline" : "zone-danger";
+      const icon = zone === "SAFE" ? "✓" : zone === "BORDERLINE" ? "⚠" : "✕";
+      return `<span class="zone-badge ${cls}">${icon} ${zone}</span>`;
+    }
+
+    // ── Info / Status ─────────────────────────────────────────────────────────
+    async function refreshInfo() {
+      readyBadge.className = "badge off";
+      readyBadge.textContent = "Checking…";
+      featNum.textContent = "—";
+      try {
+        const r = await fetch("/info");
+        const j = await r.json();
+        if (j.model_ready) {
+          readyBadge.className = "badge ready";
+          readyBadge.textContent = "Model ready";
+          featNum.textContent = j.n_features != null ? String(j.n_features) : "?";
+          if (j.model_type) modelTypeEl.textContent = "Type: " + j.model_type;
+        } else {
+          readyBadge.className = "badge off";
+          readyBadge.textContent = "No model files";
+          featNum.textContent = "—";
+        }
+      } catch {
+        readyBadge.className = "badge off";
+        readyBadge.textContent = "API unreachable";
+        featNum.textContent = "—";
+      }
+    }
+
+    async function refreshStats() {
+      try {
+        const r = await fetch("/stats");
+        if (!r.ok) return;
+        const j = await r.json();
+        statTotal.textContent = j.total ?? "—";
+        statPass.textContent = j.pass_count ?? "—";
+        statFail.textContent = j.fail_count ?? "—";
+        statRate.textContent = j.fail_rate ?? "—";
+        statBorder.textContent = j.zone_borderline ?? "—";
+        statDanger.textContent = j.zone_danger ?? "—";
+      } catch { /* silently skip if DB unavailable */ }
+    }
+
+    // ── Trend Chart ───────────────────────────────────────────────────────────
+    async function loadTrend() {
+      trendMsg.textContent = "Loading trend data…";
+      try {
+        const r = await fetch("/logs?limit=50");
+        if (!r.ok) {
+          trendMsg.textContent = "Could not load trend — MySQL may be unavailable.";
+          return;
+        }
+        const j = await r.json();
+        const logs = (j.logs || []).reverse(); // chronological order
+        if (logs.length === 0) {
+          trendMsg.textContent = "No prediction history yet — run some predictions first.";
+          return;
+        }
+        trendMsg.textContent = `Showing last ${logs.length} predictions.`;
+
+        const labels = logs.map(l => {
+          const d = new Date(l.created_at);
+          return d.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" });
+        });
+        const failData = logs.map(l => parseFailPct(l.fail_chance) || 0);
+        const bgColors = logs.map(l => {
+          const z = l.confidence_zone;
+          if (z === "SAFE") return "rgba(0,255,157,0.4)";
+          if (z === "BORDERLINE") return "rgba(255,170,0,0.4)";
+          return "rgba(255,61,61,0.4)";
+        });
+        const borderColors = logs.map(l => {
+          const z = l.confidence_zone;
+          if (z === "SAFE") return "rgba(0,255,157,1)";
+          if (z === "BORDERLINE") return "rgba(255,170,0,1)";
+          return "rgba(255,61,61,1)";
+        });
+
+        if (trendChartInstance) trendChartInstance.destroy();
+
+        trendChartInstance = new Chart(document.getElementById("trendChart"), {
+          type: "bar",
+          data: {
+            labels,
+            datasets: [{
+              label: "Fail risk (%)",
+              data: failData,
+              backgroundColor: bgColors,
+              borderColor: borderColors,
+              borderWidth: 1,
+              borderRadius: 3,
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: ctx => `Fail risk: ${ctx.parsed.y.toFixed(1)}%  [${logs[ctx.dataIndex].confidence_zone}]  ${logs[ctx.dataIndex].status}`
+                }
+              }
+            },
+            scales: {
+              x: { ticks: { color: "#4a5f78", font: { size: 10, family: "JetBrains Mono" } }, grid: { color: "#1a2a3a" } },
+              y: { min: 0, max: 100, ticks: { color: "#4a5f78", font: { family: "JetBrains Mono" }, callback: v => v + "%" }, grid: { color: "#1a2a3a" } }
+            }
+          }
+        });
+      } catch {
+        trendMsg.textContent = "Trend unavailable — start the API and ensure MySQL is running.";
+      }
+    }
+
+    // ── Randomize ─────────────────────────────────────────────────────────────
+    function randNormal(mean, std) {
+      let u = 0, v = 0;
+      while (u === 0) u = Math.random();
+      while (v === 0) v = Math.random();
+      return mean + std * Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+    }
+
+    async function resolveFeatureCount() {
+      try {
+        const r = await fetch("/info");
+        const j = await r.json();
+        if (j.n_features && j.n_features > 0) return j.n_features;
+      } catch {}
+      return 590;
+    }
+
+    fillInfo.addEventListener("click", async () => {
+      await refreshInfo();
+      const n = await resolveFeatureCount();
+      payload.value = JSON.stringify(Array(n).fill(0));
+      validatePayload();
+    });
+
+    btnRandom.addEventListener("click", async () => {
+      await refreshInfo();
+      const n = await resolveFeatureCount();
+      payload.value = JSON.stringify(
+        Array.from({ length: n }, () => Math.round(randNormal(0, 1) * 1e6) / 1e6)
+      );
+      validatePayload();
+    });
+
+    // ── Raw JSON toggles ──────────────────────────────────────────────────────
+    rawToggle.addEventListener("click", () => {
+      const open = rawJson.classList.toggle("open");
+      rawToggle.textContent = open ? "Hide raw JSON ▴" : "Show raw JSON ▾";
+    });
+    batchRawToggle.addEventListener("click", () => {
+      const open = batchRaw.classList.toggle("open");
+      batchRawToggle.textContent = open ? "Hide raw response ▴" : "Show raw response ▾";
+    });
+
+    // ── File pick / drag drop ─────────────────────────────────────────────────
+    function pickFile(f) {
+      if (!f || !f.name.toLowerCase().endsWith(".csv")) {
+        selectedFile = null;
+        uploadFileName.textContent = "Please choose a .csv file.";
+        btnUpload.disabled = true;
+        return;
+      }
+      selectedFile = f;
+      uploadFileName.textContent = `Selected: ${f.name} (${(f.size / 1024).toFixed(1)} KB)`;
+      btnUpload.disabled = false;
+    }
+    dropzone.addEventListener("click", () => fileInput.click());
+    dropzone.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInput.click(); } });
+    fileInput.addEventListener("change", () => pickFile(fileInput.files && fileInput.files[0]));
+    ["dragenter", "dragover"].forEach(ev => dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.add("dragover"); }));
+    ["dragleave", "drop"].forEach(ev => dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.remove("dragover"); }));
+    dropzone.addEventListener("drop", e => pickFile(e.dataTransfer.files && e.dataTransfer.files[0]));
+
+    // ── Export CSV ────────────────────────────────────────────────────────────
+    btnExport.addEventListener("click", () => {
+      if (!lastBatchResults || !lastBatchResults.length) return;
+      const header = "row,status,fail_chance,fail_probability,confidence_zone\n";
+      const rows = lastBatchResults.map(r =>
+        `${r.row},${r.status},${r.fail_chance},${r.fail_probability},${r.confidence_zone}`
+      ).join("\n");
+      const blob = new Blob([header + rows], { type: "text/csv" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = "secom_predictions.csv"; a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    // ── Batch upload ──────────────────────────────────────────────────────────
+    btnUpload.addEventListener("click", async () => {
+      if (!selectedFile) return;
+      batchOut.style.display = "none";
+      batchBody.innerHTML = "";
+      summaryPills.innerHTML = "";
+      btnUpload.disabled = true;
+      btnExport.style.display = "none";
+      lastBatchResults = null;
+      showLoading();
+      try {
+        const fd = new FormData();
+        fd.append("file", selectedFile, selectedFile.name);
+        const r = await fetch("/predict/upload", { method: "POST", body: fd });
+        const j = await r.json();
+        batchRaw.textContent = JSON.stringify(j, null, 2);
+        batchRaw.classList.remove("open");
+        batchRawToggle.style.display = "inline";
+        batchRawToggle.textContent = "Show raw response ▾";
+
+        if (!r.ok) {
+          batchOut.style.display = "block";
+          summaryPills.innerHTML = `<span style="color:var(--fail);font-size:0.85rem"><strong>Error:</strong> ${escapeHtml(JSON.stringify(j.detail || j))}</span>`;
+          return;
+        }
+
+        const rows = j.results || [];
+        const s = j.summary || {};
+        lastBatchResults = rows;
+        summaryPills.innerHTML = [
+          s.pass_count != null ? `<span class="sp sp-pass">✓ PASS: ${s.pass_count}</span>` : "",
+          s.fail_count != null ? `<span class="sp sp-fail">✕ FAIL: ${s.fail_count}</span>` : "",
+          (s.pass_count != null && s.fail_count != null && (s.pass_count + s.fail_count) > 0) ? `<span class="sp sp-border">FAIL RATE: ${((s.fail_count / (s.pass_count + s.fail_count)) * 100).toFixed(1)}%</span>` : "",
+          s.zone_safe != null ? `<span class="sp sp-safe">SAFE: ${s.zone_safe}</span>` : "",
+          s.zone_borderline != null ? `<span class="sp sp-border">BORDERLINE: ${s.zone_borderline}</span>` : "",
+          s.zone_danger != null ? `<span class="sp sp-danger">DANGER: ${s.zone_danger}</span>` : "",
+        ].join("");
+
+        batchBody.innerHTML = rows.map(row => {
+          const sc = row.status === "FAIL" ? "tag-fail" : "tag-pass";
+          const zc = row.confidence_zone === "SAFE" ? "tag-safe" : row.confidence_zone === "BORDERLINE" ? "tag-borderline" : "tag-danger";
+          return `<tr><td>${row.row}</td><td class="${sc}">${row.status}</td><td>${escapeHtml(row.fail_chance)}</td><td class="${zc}">${row.confidence_zone || "—"}</td></tr>`;
+        }).join("");
+        batchOut.style.display = "block";
+        if (rows.length > 0) btnExport.style.display = "inline-flex";
+
+        // refresh stats & trend after batch
+        refreshStats();
+        loadTrend();
+      } catch (e) {
+        batchOut.style.display = "block";
+        summaryPills.innerHTML = `<span style="color:var(--fail)"><strong>Error:</strong> ${escapeHtml(String(e))}</span>`;
+      }
+      hideLoading();
+      btnUpload.disabled = false;
+    });
+
+    // ── Single predict ────────────────────────────────────────────────────────
+    function showError(msg) {
+      out.classList.add("visible");
+      verdict.className = "verdict err";
+      verdict.innerHTML = escapeHtml(msg);
+      metaLine.textContent = "";
+      ringWrap.style.display = "none";
+      rawToggle.style.display = "none";
+      featuresSection.style.display = "none";
+    }
+
+    function showHttpError(j) {
+      out.classList.add("visible");
+      verdict.className = "verdict err";
+      const det = j.detail && typeof j.detail === "object" ? j.detail : j;
+      verdict.textContent = det.error || "Request failed";
+      metaLine.innerHTML = det.hint ? `<strong>Hint:</strong> ${escapeHtml(String(det.hint))}` : "";
+      rawToggle.style.display = "inline-flex";
+      featuresSection.style.display = "none";
+    }
+
+    function showSuccess(j) {
+      out.classList.add("visible");
+      const isFail = j.status === "FAIL";
+      const zone = j.confidence_zone || "";
+
+      // Verdict color based on zone, not just pass/fail
+      let vClass = "pass";
+      if (zone === "DANGER") vClass = "fail";
+      else if (zone === "BORDERLINE") vClass = "borderline";
+      verdict.className = "verdict " + vClass;
+      verdict.innerHTML = (isFail ? "FAIL" : "PASS") + zoneBadgeHtml(zone);
+
+      const parts = [];
+      if (j.fail_chance != null) parts.push(`Fail risk: <strong>${escapeHtml(String(j.fail_chance))}</strong>`);
+      if (j.log_id != null) parts.push(`Log <strong>#${j.log_id}</strong>`);
+      metaLine.innerHTML = parts.join(" · ") || "";
+
+      const pct = parseFailPct(j.fail_chance);
+      if (pct != null && !isNaN(pct)) {
+        ringWrap.style.display = "block";
+        setRing(pct);
+      } else ringWrap.style.display = "none";
+
+      if (j.db_warning) { dbWarn.style.display = "block"; dbWarn.textContent = j.db_warning; }
+      else dbWarn.style.display = "none";
+
+      if (j.data_warning) { dataWarn.style.display = "block"; dataWarn.textContent = j.data_warning; }
+      else dataWarn.style.display = "none";
+
+      // Top features
+      if (j.top_features && j.top_features.length > 0) {
+        featuresSection.style.display = "block";
+        const maxImp = Math.max(...j.top_features.map(f => f.importance));
+        featBars.innerHTML = j.top_features.map(f => {
+          const pct = maxImp > 0 ? (f.importance / maxImp * 100).toFixed(1) : 0;
+          return `<div class="feat-row">
+            <span class="feat-label">F-${f.feature_index}</span>
+            <div class="feat-bar-bg"><div class="feat-bar-fill" style="width:${pct}%"></div></div>
+            <span class="feat-imp">${(f.importance * 100).toFixed(2)}%</span>
+          </div>`;
+        }).join("");
+      } else {
+        featuresSection.style.display = "none";
+      }
+
+      // refresh stats & trend after prediction
+      refreshStats();
+      loadTrend();
+    }
+
+    btn.addEventListener("click", async () => {
+      out.classList.remove("visible");
+      ringWrap.style.display = "none";
+      rawToggle.style.display = "none";
+      rawJson.classList.remove("open");
+      dbWarn.style.display = "none";
+      dataWarn.style.display = "none";
+      featuresSection.style.display = "none";
+
+      let arr;
+      try { arr = JSON.parse(payload.value); }
+      catch { showError("Invalid JSON."); return; }
+      if (!Array.isArray(arr)) { showError("Body must be a JSON array, e.g. [0, 1, 2]"); return; }
+
+      btn.disabled = true;
+      showLoading();
+      try {
+        const r = await fetch("/predict", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(arr.map(Number)),
+        });
+        const j = await r.json();
+        rawJson.textContent = JSON.stringify(j, null, 2);
+        rawToggle.style.display = "inline";
+        rawToggle.textContent = "Show raw JSON ▾";
+
+        if (!r.ok) showHttpError(j);
+        else showSuccess(j);
+      } catch (e) {
+        showError(String(e));
+      }
+      hideLoading();
+      validatePayload();
+    });
+
+    // ── Trend refresh button ──────────────────────────────────────────────────
+    btnRefreshTrend.addEventListener("click", () => { loadTrend(); refreshStats(); });
+
+    // ── i18n ──────────────────────────────────────────────────────────────────
+    const i18n = {
+      en: {
+        totalPredictions: "Total Predictions", pass: "PASS", fail: "FAIL",
+        failRate: "Fail Rate", borderline: "⚠ Borderline", danger: "🔴 Danger",
+        systemStatus: "System status", featuresExpected: "features expected",
+        singlePrediction: "Single prediction",
+        featureVector: "Feature vector (JSON array)",
+        predict: "Predict", fillZeros: "Fill zeros", randomize: "Randomize",
+        yourDataCSV: "Your data (CSV)",
+        dropCSV: "Drop a CSV here or click to browse",
+        predictFromFile: "Predict from file",
+        predictionTrend: "Prediction trend (last 50)",
+        processingPrediction: "Processing prediction…",
+        resetStats: "Reset Stats",
+        noHistory: "No prediction history yet — run some predictions first.",
+        modelReady: "Model ready", noModel: "No model files",
+        resetConfirm: "Reset all prediction statistics?",
+      },
+      th: {
+        totalPredictions: "จำนวนทำนายทั้งหมด", pass: "ผ่าน", fail: "ไม่ผ่าน",
+        failRate: "อัตราไม่ผ่าน", borderline: "⚠ เส้นแบ่ง", danger: "🔴 อันตราย",
+        systemStatus: "สถานะระบบ", featuresExpected: "จำนวน features ที่คาดหวัง",
+        singlePrediction: "ทำนายรายชิ้น",
+        featureVector: "เวกเตอร์ features (JSON array)",
+        predict: "ทำนาย", fillZeros: "เติมศูนย์", randomize: "สุ่มค่า",
+        yourDataCSV: "ข้อมูลของคุณ (CSV)",
+        dropCSV: "วางไฟล์ CSV หรือคลิกเพื่อเลือก",
+        predictFromFile: "ทำนายจากไฟล์",
+        predictionTrend: "แนวโน้มการทำนาย (50 รายการล่าสุด)",
+        processingPrediction: "กำลังประมวลผล…",
+        resetStats: "รีเซตสถิติ",
+        noHistory: "ยังไม่มีประวัติการทำนาย",
+        modelReady: "โมเดลพร้อมใช้งาน", noModel: "ไม่พบไฟล์โมเดล",
+        resetConfirm: "รีเซตสถิติการทำนายทั้งหมด?",
+      }
+    };
+
+    let currentLang = localStorage.getItem("secom_lang") || "en";
+    const langLabel = document.getElementById("langLabel");
+    const btnLangEl = document.getElementById("btnLang");
+    const btnResetStats = document.getElementById("btnResetStats");
+
+    function applyLang(lang) {
+      currentLang = lang;
+      localStorage.setItem("secom_lang", lang);
+      langLabel.textContent = lang.toUpperCase();
+      const dict = i18n[lang] || i18n.en;
+      document.querySelectorAll("[data-i18n]").forEach(el => {
+        const key = el.getAttribute("data-i18n");
+        if (dict[key]) el.textContent = dict[key];
+      });
+    }
+
+    btnLangEl.addEventListener("click", () => {
+      applyLang(currentLang === "en" ? "th" : "en");
+    });
+
+    // ── Reset Stats ──────────────────────────────────────────────────────────
+    btnResetStats.addEventListener("click", () => {
+      const dict = i18n[currentLang] || i18n.en;
+      if (!confirm(dict.resetConfirm)) return;
+      statTotal.textContent = "0";
+      statPass.textContent = "0";
+      statFail.textContent = "0";
+      statRate.textContent = "0%";
+      statBorder.textContent = "0";
+      statDanger.textContent = "0";
+      if (trendChartInstance) { trendChartInstance.destroy(); trendChartInstance = null; }
+      trendMsg.textContent = dict.noHistory;
+      batchOut.style.display = "none";
+      batchBody.innerHTML = "";
+      summaryPills.innerHTML = "";
+      btnExport.style.display = "none";
+      lastBatchResults = null;
+      out.classList.remove("visible");
+    });
+
+    // ── Init ──────────────────────────────────────────────────────────────────
+    applyLang(currentLang);
+    refreshInfo();
+    refreshStats();
+    loadTrend();
+  })();
+  </script>
+</body>
+</html>

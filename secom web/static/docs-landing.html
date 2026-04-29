@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>API documentation — SECOM Monitor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700&family=Outfit:wght@700&display=swap" rel="stylesheet" />
+  <style>
+    :root { --bg: #05060a; --text: #eef2ff; --muted: #94a3c4; --a: #5eb0ff; --b: #a78bfa; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "DM Sans", system-ui, sans-serif;
+      color: var(--text);
+      background: var(--bg);
+      background-image: radial-gradient(ellipse 70% 45% at 50% 0%, rgba(94,176,255,0.12), transparent);
+      display: grid;
+      place-items: center;
+      padding: 1.5rem;
+    }
+    .box {
+      max-width: 420px;
+      text-align: center;
+    }
+    h1 {
+      font-family: "Outfit", sans-serif;
+      font-size: 1.75rem;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      margin: 0 0 0.5rem;
+    }
+    p { color: var(--muted); font-size: 0.95rem; line-height: 1.55; margin: 0 0 1.5rem; }
+    .links { display: flex; flex-direction: column; gap: 0.65rem; }
+    a {
+      display: block;
+      padding: 0.85rem 1.2rem;
+      border-radius: 12px;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.92rem;
+      transition: transform 0.15s, filter 0.2s;
+    }
+    a:active { transform: scale(0.98); }
+    .swagger {
+      background: linear-gradient(135deg, #5eb0ff, #7c6cff);
+      color: #05060a;
+    }
+    .redoc {
+      background: rgba(255,255,255,0.06);
+      color: var(--text);
+      border: 1px solid rgba(255,255,255,0.1);
+    }
+    .redoc:hover { background: rgba(255,255,255,0.1); }
+    .back { color: var(--muted); font-size: 0.88rem; margin-top: 1.25rem; display: inline-block; }
+    .back:hover { color: var(--a); }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>API documentation</h1>
+    <p>Interactive OpenAPI explorers for the SECOM Monitor backend. Swagger UI is best for trying requests; ReDoc is best for reading.</p>
+    <div class="links">
+      <a class="swagger" href="/docs/swagger">Open Swagger UI</a>
+      <a class="redoc" href="/reference">Open ReDoc</a>
+    </div>
+    <a class="back" href="/dashboard">← Back to dashboard</a>
+  </div>
+</body>
+</html>

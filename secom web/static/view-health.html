@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>System health — SECOM Monitor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400&family=Outfit:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #05060a;
+      --card: rgba(16, 22, 38, 0.85);
+      --stroke: rgba(255,255,255,0.1);
+      --text: #f0f4fc;
+      --muted: #8a9bb8;
+      --accent: #5eb0ff;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --fail: #fb7185;
+      --font: "DM Sans", system-ui, sans-serif;
+      --display: "Outfit", var(--font);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; font-family: var(--font); color: var(--text);
+      background: var(--bg);
+      background-image: radial-gradient(ellipse 80% 50% at 50% -20%, rgba(167,139,250,0.12), transparent);
+    }
+    .wrap { max-width: 580px; margin: 0 auto; padding: 2rem 1.25rem; }
+    h1 { font-family: var(--display); font-size: 1.65rem; font-weight: 700; letter-spacing: -0.03em; margin: 0 0 0.35rem; }
+    .sub { color: var(--muted); font-size: 0.95rem; margin: 0 0 1.5rem; }
+    .card { background: var(--card); border: 1px solid var(--stroke); border-radius: 16px; padding: 1.35rem 1.4rem; backdrop-filter: blur(16px); }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.65rem 0; border-bottom: 1px solid var(--stroke); }
+    .row:last-child { border-bottom: none; }
+    .k { color: var(--muted); font-size: 0.88rem; }
+
+    /* ── Status indicator ── */
+    .pulse { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.82rem; font-weight: 600; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; animation: pulseDot 2s ease infinite; }
+    @keyframes pulseDot { 0%,100%{opacity:1} 50%{opacity:0.45} }
+    .ok { color: var(--ok); }
+    .ok .dot { background: var(--ok); box-shadow: 0 0 12px var(--ok); }
+    .bad { color: var(--fail); }
+    .bad .dot { background: var(--fail); animation: none; }
+    .warn-state { color: var(--warn); }
+    .warn-state .dot { background: var(--warn); animation: none; }
+
+    pre { margin: 0.75rem 0 0; padding: 0.75rem; border-radius: 8px; background: rgba(0,0,0,0.4); font-family: "JetBrains Mono", monospace; font-size: 0.72rem; color: var(--muted); overflow: auto; white-space: pre-wrap; word-break: break-word; }
+
+    /* ── Last checked badge ── */
+    .checked-badge {
+      display: inline-flex; align-items: center; gap: 0.35rem;
+      font-size: 0.75rem; color: var(--muted);
+      background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.09);
+      border-radius: 999px; padding: 0.25rem 0.65rem; margin-bottom: 1rem;
+    }
+    .checked-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+
+    /* ── Auto-refresh bar ── */
+    .refresh-bar-wrap { margin-top: 1rem; }
+    .refresh-bar-label { font-size: 0.72rem; color: var(--muted); margin-bottom: 0.35rem; display: flex; justify-content: space-between; }
+    .refresh-bar-bg { height: 3px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
+    .refresh-bar-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--ok)); border-radius: 999px; transition: width 1s linear; }
+
+    /* ── Action buttons ── */
+    .btn-row { display: flex; gap: 0.6rem; flex-wrap: wrap; margin-top: 1rem; }
+    .btn { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.5rem 0.9rem; border-radius: 10px; font-size: 0.8rem; font-weight: 600; font-family: var(--font); border: none; cursor: pointer; transition: filter 0.2s; }
+    .btn:active { transform: scale(0.98); }
+    .btn-ghost { background: rgba(255,255,255,0.06); color: var(--text); border: 1px solid rgba(255,255,255,0.1); }
+    .btn-ghost:hover { background: rgba(255,255,255,0.1); }
+
+    .nav { margin-top: 1.75rem; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .nav a { color: var(--accent); text-decoration: none; font-size: 0.88rem; font-weight: 500; }
+    .nav a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>System health</h1>
+    <p class="sub">API process and MySQL connectivity (XAMPP) — auto-refreshes every 30 s.</p>
+
+    <div id="checkedBadge" class="checked-badge">
+      <span class="checked-dot"></span>
+      <span id="checkedTime">Checking…</span>
+    </div>
+
+    <div class="card" id="card">
+      <p id="loading" style="color:var(--muted)">Checking…</p>
+      <div id="content" style="display:none"></div>
+      <div class="refresh-bar-wrap" id="refreshBarWrap" style="display:none">
+        <div class="refresh-bar-label">
+          <span>Auto-refresh in</span>
+          <span id="countdownLabel">30s</span>
+        </div>
+        <div class="refresh-bar-bg"><div class="refresh-bar-fill" id="refreshBar" style="width:100%"></div></div>
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-ghost" id="btnManualRefresh">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        Refresh now
+      </button>
+    </div>
+
+    <nav class="nav">
+      <a href="/dashboard">← Dashboard</a>
+      <a href="/docs">Docs hub</a>
+      <a href="/docs/swagger">Swagger</a>
+      <a href="/reference">ReDoc</a>
+      <a href="/health" target="_blank" rel="noopener">Raw JSON</a>
+    </nav>
+  </div>
+
+  <script>
+    const REFRESH_INTERVAL = 30; // seconds
+    let countdownTimer = null;
+    let remaining = REFRESH_INTERVAL;
+
+    function escapeHtml(s) {
+      const d = document.createElement("div");
+      d.textContent = s;
+      return d.innerHTML;
+    }
+
+    function updateCheckedTime() {
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      document.getElementById("checkedTime").textContent = "Last checked: " + timeStr;
+    }
+
+    function startCountdown() {
+      remaining = REFRESH_INTERVAL;
+      const bar = document.getElementById("refreshBar");
+      const label = document.getElementById("countdownLabel");
+      document.getElementById("refreshBarWrap").style.display = "block";
+
+      clearInterval(countdownTimer);
+      countdownTimer = setInterval(() => {
+        remaining--;
+        const pct = (remaining / REFRESH_INTERVAL) * 100;
+        bar.style.width = pct + "%";
+        label.textContent = remaining + "s";
+        if (remaining <= 0) {
+          clearInterval(countdownTimer);
+          checkHealth();
+        }
+      }, 1000);
+    }
+
+    async function checkHealth() {
+      const loading = document.getElementById("loading");
+      const content = document.getElementById("content");
+
+      loading.style.display = "block";
+      content.style.display = "none";
+
+      try {
+        const r = await fetch("/health");
+        const j = await r.json();
+        loading.style.display = "none";
+        content.style.display = "block";
+
+        const payload = r.ok ? j : (j.detail && typeof j.detail === "object" ? j.detail : j);
+        const dbOk = payload.database === "ok";
+        let html = '<div class="row"><span class="k">REST API</span><span class="pulse ok"><span class="dot"></span>Operational</span></div>';
+
+        if (dbOk) {
+          html += '<div class="row"><span class="k">MySQL (XAMPP)</span><span class="pulse ok"><span class="dot"></span>Connected</span></div>';
+        } else {
+          const msg = payload.message != null ? String(payload.message) : JSON.stringify(payload);
+          html += '<div class="row"><span class="k">MySQL (XAMPP)</span><span class="pulse bad"><span class="dot"></span>Unavailable</span></div>';
+          html += '<p style="margin:0.5rem 0 0;font-size:0.85rem;color:var(--muted)">Start MySQL in XAMPP and check <code style="color:var(--accent)">.env</code> DATABASE_URL.</p>';
+          html += "<pre>" + escapeHtml(msg) + "</pre>";
+        }
+        content.innerHTML = html;
+        updateCheckedTime();
+        startCountdown();
+      } catch {
+        loading.outerHTML =
+          '<div class="pulse bad" style="margin-bottom:0.75rem"><span class="dot"></span>Cannot reach API</div>' +
+          '<p style="color:var(--muted);font-size:0.9rem;margin:0">Run <code style="color:var(--accent)">uvicorn</code> and open this page from the server (e.g. <code style="color:var(--accent)">http://127.0.0.1:8000/view/health</code>).</p>';
+        updateCheckedTime();
+        startCountdown();
+      }
+    }
+
+    document.getElementById("btnManualRefresh").addEventListener("click", () => {
+      clearInterval(countdownTimer);
+      checkHealth();
+    });
+
+    checkHealth();
+  </script>
+</body>
+</html>
